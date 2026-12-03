@@ -206,7 +206,7 @@ export function SessionInit() {
         }
 
         // Any new user node → transition from empty/waiting to streaming (message sent)
-        const hasNewUser = newNodes.some(n => n.role === 'user');
+        const hasNewUser = newNodes.some(n => n.role === 'user' && n.type === 'message');
         if (hasNewUser && (phase === 'empty' || phase === 'waiting' || phase === 'stale')) {
           transitionPhase('streaming');
         }

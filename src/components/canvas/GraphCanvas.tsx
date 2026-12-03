@@ -63,7 +63,7 @@ function getDragDropZone(screenX: number, screenY: number, height: number): Drag
   return screenY < height / 2 ? 'learn' : 'remember';
 }
 
-export function GraphCanvas() {
+export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
   const [dragZone, setDragZone] = useState<DragDropZone>(null);
   const [radialMenu, setRadialMenu] = useState<RadialMenuState>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -208,8 +208,12 @@ export function GraphCanvas() {
     bridgeRef.current?.dragEnd(nodeId);
     useUIStore.getState().setDragNode(null);
     setDragZone(null);
+    if (embedded) {
+      useUIStore.getState().setSelectedNode(nodeId);
+      return;
+    }
     if (pos) setRadialMenu({ nodeId, x: pos.x, y: pos.y });
-  }, [getNodeScreenPosition]);
+  }, [getNodeScreenPosition, embedded]);
 
   // ── Physics bridge — initialize on mount ──
   useEffect(() => {
@@ -612,7 +616,7 @@ export function GraphCanvas() {
 
       // Check hotspot drops
       const container = containerRef.current;
-      if (container && dragRef.current.dragMoved) {
+      if (!embedded && container && dragRef.current.dragMoved) {
         const rect = container.getBoundingClientRect();
         const sx = dragScreenRef.current.x - rect.left;
         const sy = dragScreenRef.current.y - rect.top;
@@ -657,7 +661,7 @@ export function GraphCanvas() {
       return;
     }
     panRef.current.isPanning = false;
-  }, [clearLongPress]);
+  }, [clearLongPress, embedded]);
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
@@ -704,8 +708,12 @@ export function GraphCanvas() {
     if (!nodeEl) return;
     e.preventDefault();
     const id = nodeEl.getAttribute('data-id')!;
+    if (embedded) {
+      useUIStore.getState().setSelectedNode(id);
+      return;
+    }
     useUIStore.getState().openContextMenu(id, e.clientX, e.clientY);
-  }, []);
+  }, [embedded]);
 
   // ── Touch long-press for radial actions ──
   const touchRef = useRef<{ timer: ReturnType<typeof setTimeout>; startX: number; startY: number; nodeId: string } | null>(null);
@@ -782,7 +790,7 @@ export function GraphCanvas() {
       <div className="dc-canvas-vignette" />
       <div className="dc-canvas-grain" />
       {/* Canvas Hotspots — visible when dragging */}
-      {dragNodeId && <DragDropZones activeZone={dragZone} />}
+      {!embedded && dragNodeId && <DragDropZones activeZone={dragZone} />}
 
       {radialMenu && (
         <RadialNodeActions

@@ -111,13 +111,13 @@ export async function POST(req: NextRequest) {
             controller.close();
           } catch (err) {
             console.error('Stream error:', err);
-            try { controller.close(); } catch {}
+            controller.error(new Error('Model stream interrupted'));
           }
         },
       });
 
       return new Response(readable, {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Dreamcatcher-Mode': 'live' },
       });
     }
 
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
     });
 
     return new Response(readable, {
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Dreamcatcher-Mode': 'mock' },
     });
 
   } catch (err) {

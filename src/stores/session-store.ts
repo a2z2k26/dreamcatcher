@@ -56,6 +56,11 @@ async function saveSessionToDB(snapshot: SessionSnapshot): Promise<void> {
   const tx = db.transaction([SESSION_STORE, SNAPSHOT_STORE], 'readwrite');
   tx.objectStore(SESSION_STORE).put(snapshot.session);
   tx.objectStore(SNAPSHOT_STORE).put(snapshot);
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Session save aborted')); };
+  });
 }
 
 async function loadSessionFromDB(id: string): Promise<SessionSnapshot | null> {

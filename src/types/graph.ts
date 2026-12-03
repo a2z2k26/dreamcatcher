@@ -34,6 +34,7 @@ export interface GraphNode {
   readonly isInherited?: boolean; // true if imported via clip spawn
   readonly metadata: {
     readonly model?: string;
+    readonly composition?: { readonly format:string; readonly sourceIds:readonly [string,string]; readonly takes:readonly [string,string]; readonly origin:'external'|'model'|'mock' };
     readonly tokens?: number;
     readonly latency?: number;
     readonly thinking?: readonly ThinkingStep[];

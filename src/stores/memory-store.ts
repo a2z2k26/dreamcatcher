@@ -16,6 +16,7 @@ interface MemoryState {
 
   // Actions
   addMemory: (memory: Memory) => void;
+  saveMemory: (memory: Memory) => Promise<void>;
   removeMemory: (id: string) => void;
   updateMemory: (id: string, updates: Partial<Pick<Memory, 'name' | 'tags'>>) => void;
   setShelfOpen: (open: boolean) => void;
@@ -39,8 +40,12 @@ function openDB(): Promise<IDBDatabase> {
 
 async function saveMemoryToDB(memory: Memory): Promise<void> {
   const db = await openDB();
-  const tx = db.transaction(STORE_NAME, 'readwrite');
-  tx.objectStore(STORE_NAME).put(memory);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(memory);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('Memory write failed')); };
+  });
 }
 
 async function deleteMemoryFromDB(id: string): Promise<void> {
@@ -66,6 +71,11 @@ export const useMemoryStore = create<MemoryState>((set) => ({
   addMemory: (memory) => {
     set(state => ({ memories: [...state.memories, memory] }));
     saveMemoryToDB(memory).catch(console.error);
+  },
+
+  saveMemory: async (memory) => {
+    await saveMemoryToDB(memory);
+    set(state => ({ memories: [...state.memories, memory] }));
   },
 
   removeMemory: (id) => {

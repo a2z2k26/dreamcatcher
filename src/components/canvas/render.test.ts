@@ -117,6 +117,17 @@ describe('renderSVG', () => {
     expect(html).toContain('stroke-dashoffset="-5.5200000000000005"');
   });
 
+  it('does not assign a provider identity to sample or mock content', () => {
+    for (const model of ['Sample content', 'Mock response']) {
+      setNodes([{ id: 'a1', role: 'ai', type: 'message', text: 'Example', label: 'Example', parentId: null, timestamp: 0, metadata: { model } }]);
+      const ctx = makeCtx();
+      renderSVG(ctx);
+      const html = (ctx.svg as unknown as FakeSVG).innerHTML.split('</defs>')[1];
+      expect(html).toContain('url(#node-model-aura-neutral)');
+      expect(html).not.toContain('url(#node-ai-fill-anthropic)');
+    }
+  });
+
   it('escapes hostile node labels at LOD ≥ 2', () => {
     useUIStore.setState({ scale: 1 }); // LOD 3
     setNodes([

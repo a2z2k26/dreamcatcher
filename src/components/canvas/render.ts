@@ -8,7 +8,7 @@ import {
   E, T, C, ACCENT,
   NODE_USER_STROKE, NODE_AI_STROKE,
 } from '@/lib/theme';
-import { getModel } from '@/lib/models';
+import { MODELS } from '@/lib/models';
 import {
   renderEffects, getEntranceScale, getStreamingPulse,
   type EffectsState,
@@ -317,7 +317,7 @@ export function renderSVG(ctx: RenderContext): void {
       s += `<circle cx="0" cy="0" r="5" fill="url(#node-user-core)"/>`;
 
     } else {
-      const modelInfo = n.metadata.model ? getModel(n.metadata.model) : null;
+      const modelInfo = MODELS.find(model => model.id === n.metadata.model) || null;
       const modelColor = modelInfo?.color || T.ghost;
       const hasModelIcon = Boolean(modelInfo && lod >= 2);
       const providerKey = resolveProvider(modelInfo);
@@ -390,7 +390,7 @@ export function renderSVG(ctx: RenderContext): void {
       }
       s += `<text x="0" y="${r + 20}" text-anchor="middle" fill="${labelColor}" font-family="'iA Writer Mono S',Inconsolata,monospace" font-size="11" font-weight="${labelWeight}" letter-spacing="0.03em" opacity="${labelOpacity}">${esc(label)}</text>`;
       if (streamPulse !== null && n.role === 'ai') {
-        const streamingModel = n.metadata.model ? getModel(n.metadata.model) : null;
+        const streamingModel = MODELS.find(model => model.id === n.metadata.model) || null;
         const chipText = streamingModel?.provider === 'Anthropic' ? 'Claude' : (streamingModel?.name ?? 'AI');
         const chipWidth = Math.min(128, Math.max(74, chipText.length * 5.8 + 60));
         s += `<g transform="translate(${-chipWidth / 2},${r + 28})" opacity="${labelOpacity}">`;
