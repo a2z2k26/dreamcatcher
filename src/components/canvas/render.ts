@@ -9,6 +9,7 @@ import {
   NODE_USER_STROKE, NODE_AI_STROKE,
 } from '@/lib/theme';
 import { MODELS } from '@/lib/models';
+import { flatNode } from './flat-node';
 import {
   renderEffects, getEntranceScale, getStreamingPulse,
   type EffectsState,
@@ -163,6 +164,19 @@ export function renderSVG(ctx: RenderContext): void {
   const reducedMotion = prefersReducedMotion();
 
   let s = buildDefs();
+  const hidden = new Set(ui.spatialEnabled && ui.spatialDepth === 'macro'
+    ? nodes.filter(n => n.metadata.investigation && n.metadata.investigationRole !== 'clip').map(n => n.id) : []);
+  if (ui.spatialEnabled) {
+    for (const hub of nodes.filter(n => n.metadata.investigationRole === 'clip')) {
+      const members = nodes.filter(n => n.metadata.investigation === hub.id && !hidden.has(n.id));
+      const center = bodies[hub.id];
+      if (!center) continue;
+      const radius = ui.spatialDepth === 'macro' ? 48 : Math.max(85, ...members.map(n => {
+        const b = bodies[n.id]; return b ? Math.hypot(b.x-center.x,b.y-center.y)+45 : 0;
+      }));
+      s += `<circle data-investigation="${esc(hub.id)}" cx="${center.x}" cy="${center.y}" r="${radius}" fill="rgba(180,180,180,0.018)" stroke="rgba(180,180,180,0.18)" stroke-width="1" stroke-dasharray="3 7" pointer-events="none"/>`;
+    }
+  }
 
   // Build highlight set for branch visualization or path trace
   const BRANCH_LUMINANCE = [T.primary, T.secondary, T.tertiary, T.subtle];
@@ -226,6 +240,7 @@ export function renderSVG(ctx: RenderContext): void {
 
   // Edges
   for (const e of edges) {
+    if (hidden.has(e.from) || hidden.has(e.to)) continue;
     const a = bodies[e.from], b = bodies[e.to];
     if (!a || !b) continue;
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -240,7 +255,9 @@ export function renderSVG(ctx: RenderContext): void {
     const createdAt = edgeCreatedAt.get(edgeKey) ?? 0;
     const elapsed = nowMs - createdAt;
     const drawProgress = Math.min(elapsed / EDGE_DRAW_DURATION, 1);
-    const dashAttr = ` stroke-dasharray="${es.dash}" stroke-dashoffset="${dashAnim * es.speed}"`;
+    const dashAttr = ui.spatialEnabled
+      ? ` stroke-dasharray=".15 ${e.type==='reply'?5:6.5}" stroke-dashoffset="${reducedMotion ? 0 : dashAnim * .34}"`
+      : ` stroke-dasharray="${es.dash}" stroke-dashoffset="${dashAnim * es.speed}"`;
     const markerAttr = es.marker ? ` marker-end="${es.marker}"` : '';
     const isActiveEdge = activePath.has(e.from) && activePath.has(e.to);
     const isTraceEdge = highlightedNodes?.has(e.from) && highlightedNodes.has(e.to);
@@ -250,17 +267,17 @@ export function renderSVG(ctx: RenderContext): void {
     const timelineEdgeDimmed = timelineCutoff !== null
       && ((sourceNode?.timestamp ?? 0) > timelineCutoff || (targetNode?.timestamp ?? 0) > timelineCutoff);
     const edgeOpacity = timelineEdgeDimmed ? 0.14 : 1;
-    const edgeStroke = lit ? 'rgba(200,200,200,0.74)' : es.stroke;
-    const edgeWidth = lit ? es.width * 1.42 : es.width;
+    const edgeStroke = ui.spatialEnabled ? (lit?'var(--t-tertiary)':'var(--t-ghost)') : lit ? 'rgba(200,200,200,0.74)' : es.stroke;
+    const edgeWidth = ui.spatialEnabled ? (lit?1.8:1.4) : lit ? es.width * 1.42 : es.width;
     const edgeGlow = lit ? 'rgba(200,200,200,0.11)' : es.glow;
     const pulseFill = lit ? T.secondary : T.subtle;
     const pulseOpacity = (lit ? 0.72 : 0.42) * edgeOpacity;
     const edgePathId = `dc-edge-${esc(e.from)}-${esc(e.to)}`.replace(/[^A-Za-z0-9_-]/g, '-');
-    if (edgeGlow) {
+    if (edgeGlow && !ui.spatialEnabled) {
       s += `<path d="${curve}" fill="none" stroke="${edgeGlow}" stroke-width="${lit ? 9 : 7}" stroke-linecap="round" opacity="${edgeOpacity}"/>`;
     }
     s += `<path id="${edgePathId}" d="${curve}" fill="none" stroke="${edgeStroke}" stroke-width="${edgeWidth}" stroke-linecap="round" opacity="${edgeOpacity}"${dashAttr}${markerAttr}/>`;
-    if ((e.type === 'reply' || e.type === 'branch') && drawProgress >= 1) {
+    if (!ui.spatialEnabled && (e.type === 'reply' || e.type === 'branch') && drawProgress >= 1) {
       s += `<circle r="${lit ? 2.2 : 1.75}" fill="${pulseFill}" opacity="${pulseOpacity}"><animateMotion dur="${e.type === 'branch' ? '2.6s' : '2.2s'}" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear"><mpath href="#${edgePathId}"/></animateMotion></circle>`;
     }
   }
@@ -273,12 +290,13 @@ export function renderSVG(ctx: RenderContext): void {
 
   // Nodes
   for (const n of nodes) {
+    if (hidden.has(n.id)) continue;
     const body = bodies[n.id];
     if (!body) continue;
     const isSel = selectedNodeId === n.id;
     const isHov = hoveredNodeId === n.id;
     const r = body.r;
-    const isBranchPoint = (childCounts[n.id] || 0) > 1;
+    const isBranchPoint = (childCounts[n.id] || 0) > 1 && !(ui.spatialEnabled && n.metadata.investigation);
     // Note: deadEnds and inheritedDash apply during rendering; reading deadEnds
     // here keeps the API surface consistent even if styling changes later.
     void deadEnds;
@@ -291,15 +309,23 @@ export function renderSVG(ctx: RenderContext): void {
     const isHighlighted = highlightedNodes ? highlightedNodes.has(n.id) : true;
     const isSearchMatch = searchSet ? searchSet.has(n.id) : true;
     const timelineNodeOpacity = timelineCutoff !== null && n.timestamp > timelineCutoff ? 0.16 : 1;
-    const nodeOpacity = (!isHighlighted ? 0.15 : !isSearchMatch ? 0.2 : 1) * timelineNodeOpacity;
+    const focusOpacity = ui.spatialEnabled && ui.spatialDepth === 'micro' && ui.spatialFocus.length && !ui.spatialFocus.includes(n.id) && !ui.spatialRange.includes(n.id) ? .13 : 1;
+    const nodeOpacity = (!isHighlighted ? 0.15 : !isSearchMatch ? 0.2 : 1) * timelineNodeOpacity * focusOpacity;
     const hoverScale = isHov ? 1.06 : 1;
     s += `<g transform="translate(${body.x},${body.y}) scale(${entranceScale * hoverScale})" data-id="${n.id}" style="cursor:pointer;pointer-events:all" opacity="${nodeOpacity}">`;
 
-    if (isSel) {
+    if (isSel && !ui.spatialEnabled) {
       s += `<circle cx="0" cy="0" r="${r * 1.6}" fill="url(#glow-select)"/>`;
     }
 
-    if (n.role === 'user') {
+    if (ui.spatialEnabled) {
+      const range=ui.spatialRange, first=range[0]===n.id, last=range.at(-1)===n.id;
+      const icon=n.role==='ai' && lod>=2 && MODELS.find(m=>m.id===n.metadata.model);
+      s+=flatNode(r,isBranchPoint?'branch':n.type==='clip'?'clip':'circle',n.role==='ai',
+        streamPulse!==null?'streaming':isSel?'selected':isHov?'hover':n.id===activeNodeId?'current':'rest',
+        first&&last?'both':first?'start':last?'end':range.includes(n.id)?'inside':undefined,
+        icon?`<path transform="translate(-7.5,-7.5) scale(.22)" d="${icon.icon}" fill="${icon.color}"/>`:'');
+    } else if (n.role === 'user') {
       const strokeColor = isSel ? ACCENT : isHov ? T.primary : NODE_USER_STROKE;
       const specOpacity = isHov ? 0.92 : isSel ? 0.84 : 0.68;
 
@@ -372,23 +398,33 @@ export function renderSVG(ctx: RenderContext): void {
       }
     }
 
-    if (lod >= 2) {
-      const label = lod === 2
+    if (lod >= 2 && (!ui.spatialEnabled || ui.spatialDepth !== 'macro' || isSel || isHov || n.id===activeNodeId || !n.parentId || (n.role==='user' && scale>=.85 && nodes.length<=14) || n.metadata.investigationRole === 'clip')) {
+      const label = ui.spatialEnabled ? n.label.slice(0, 18) + (n.label.length > 18 ? '...' : '') : lod === 2
         ? n.label.slice(0, 14) + (n.label.length > 14 ? '..' : '')
         : n.label;
       const isActivePathLabel = activePath.has(n.id);
       const isCurrentLabel = n.id === activeHeadId;
       const isLabelEmphasized = isSel || isCurrentLabel;
-      const isLabelContext = !isLabelEmphasized && isActivePathLabel;
+      const isLabelContext = !isLabelEmphasized && (isActivePathLabel || (ui.spatialEnabled && ui.spatialDepth !== 'macro' && !!n.metadata.investigation));
       const labelColor = isLabelEmphasized ? T.primary : isLabelContext ? T.tertiary : n.role === 'user' ? T.ghost : T.dimSection;
       const labelWeight = isLabelEmphasized ? 650 : isLabelContext ? 520 : 380;
       const baseLabelOpacity = isLabelEmphasized ? 1 : isLabelContext ? 0.78 : 0.56;
       const labelOpacity = (lod === 2 ? lodFade : 1) * baseLabelOpacity;
       const labelWidth = Math.min(176, Math.max(42, label.length * 6.4 + 14));
-      if (isLabelEmphasized) {
+      if (isLabelEmphasized && !ui.spatialEnabled) {
         s += `<rect x="${-labelWidth / 2}" y="${r + 7}" width="${labelWidth}" height="18" rx="3" fill="${E[1]}" opacity="0.58" stroke="${E[5]}" stroke-width="0.5"/>`;
       }
       s += `<text x="0" y="${r + 20}" text-anchor="middle" fill="${labelColor}" font-family="'iA Writer Mono S',Inconsolata,monospace" font-size="11" font-weight="${labelWeight}" letter-spacing="0.03em" opacity="${labelOpacity}">${esc(label)}</text>`;
+      if (ui.spatialEnabled && ui.spatialDepth==='macro' && isCurrentLabel && !isSel && n.text) {
+        const words=n.text.replace(/^Working outline:\s*/i,'').trim().split(/\s+/);
+        const lines=[''];
+        for(const word of words){
+          const i=lines.length-1;
+          if(lines[i] && lines[i].length+word.length>27){if(i===1){lines[i]+='…';break;}lines.push(word.slice(0,27));}
+          else lines[i]=(lines[i]+' '+word.slice(0,27)).trim();
+        }
+        s+=lines.map((line,i)=>`<text y="${r+38+i*14}" text-anchor="middle" fill="var(--t-tertiary)" font-family="var(--font-sans)" font-size="11">${esc(line)}</text>`).join('');
+      }
       if (streamPulse !== null && n.role === 'ai') {
         const streamingModel = MODELS.find(model => model.id === n.metadata.model) || null;
         const chipText = streamingModel?.provider === 'Anthropic' ? 'Claude' : (streamingModel?.name ?? 'AI');
@@ -422,7 +458,7 @@ export function renderSVG(ctx: RenderContext): void {
   }
 
   // Primary selection — three-layer
-  if (selectedNodeId) {
+  if (selectedNodeId && !ui.spatialEnabled) {
     const body = bodies[selectedNodeId];
     if (body) {
       const pulse = reducedMotion ? 0 : 0.5 + 0.5 * Math.sin(time * 2.15);

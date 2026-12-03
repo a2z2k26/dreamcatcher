@@ -33,6 +33,8 @@ export interface GraphNode {
   readonly timestamp: number;
   readonly isInherited?: boolean; // true if imported via clip spawn
   readonly metadata: {
+    readonly investigation?: string;
+    readonly investigationRole?: 'clip' | 'scout' | 'finding' | 'source';
     readonly model?: string;
     readonly composition?: { readonly format:string; readonly sourceIds:readonly [string,string]; readonly takes:readonly [string,string]; readonly origin:'external'|'model'|'mock' };
     readonly tokens?: number;

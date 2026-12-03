@@ -63,7 +63,7 @@ function getDragDropZone(screenX: number, screenY: number, height: number): Drag
   return screenY < height / 2 ? 'learn' : 'remember';
 }
 
-export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
+export function GraphCanvas({ embedded = false, onPassageDrop, onNodeAction }: { embedded?: boolean; onPassageDrop?: (nodeId: string, zone: 'learn' | 'remember') => void; onNodeAction?: (nodeId: string, action: 'branch' | 'inspect' | 'more') => void }) {
   const [dragZone, setDragZone] = useState<DragDropZone>(null);
   const [radialMenu, setRadialMenu] = useState<RadialMenuState>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -485,7 +485,7 @@ export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
       if (world) {
         world.style.transform = `translate(${currentPanX + shake.x}px,${currentPanY + shake.y}px) scale(${scale})`;
       }
-      drawGrid({ scale, panX: currentPanX, panY: currentPanY });
+      if (!useUIStore.getState().spatialEnabled) drawGrid({ scale, panX: currentPanX, panY: currentPanY });
       renderSVG();
       if (!moved && frameCount >= 10) simRef.current.running = false;
     }
@@ -622,7 +622,9 @@ export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
         const sy = dragScreenRef.current.y - rect.top;
         const dropZone = getDragDropZone(sx, sy, rect.height);
 
-        if (dropZone === 'learn') {
+        if (dropZone && onPassageDrop) {
+          onPassageDrop(dragNodeId, dropZone);
+        } else if (dropZone === 'learn') {
           // Left edge, top half = Learn zone
           useUIStore.getState().openLearning(dragNodeId);
         } else if (dropZone === 'remember') {
@@ -661,7 +663,7 @@ export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
       return;
     }
     panRef.current.isPanning = false;
-  }, [clearLongPress, embedded]);
+  }, [clearLongPress, embedded, onPassageDrop]);
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
@@ -797,6 +799,8 @@ export function GraphCanvas({ embedded = false }: { embedded?: boolean }) {
           nodeId={radialMenu.nodeId}
           x={radialMenu.x}
           y={radialMenu.y}
+          onPassageDrop={onPassageDrop}
+          onNodeAction={onNodeAction}
           onClose={() => setRadialMenu(null)}
         />
       )}
@@ -830,6 +834,7 @@ function DragDropZonePanel({
   kind: 'learn' | 'remember';
   active: boolean;
 }) {
+  const spatial = useUIStore(s => s.spatialEnabled);
   return (
     <div className="dc-drop-zone" data-kind={kind} data-active={active ? 'true' : 'false'} title={kind === 'learn' ? 'Learn' : 'Remember'}>
       <div className="dc-drop-zone-rail" />
@@ -838,7 +843,7 @@ function DragDropZonePanel({
         <span />
         <span />
       </div>
-      <div className="dc-drop-zone-vertical-label">{kind === 'learn' ? 'EDUCATE' : 'REMEMBER'}</div>
+      <div className="dc-drop-zone-vertical-label">{kind === 'learn' ? spatial ? 'EXPLORE' : 'EDUCATE' : 'REMEMBER'}</div>
     </div>
   );
 }
@@ -848,17 +853,21 @@ function RadialNodeActions({
   x,
   y,
   onClose,
+  onPassageDrop,
+  onNodeAction,
 }: {
   nodeId: string;
   x: number;
   y: number;
   onClose: () => void;
+  onPassageDrop?: (nodeId: string, zone: 'learn' | 'remember') => void;
+  onNodeAction?: (nodeId: string, action: 'branch' | 'inspect' | 'more') => void;
 }) {
   const radialRef = useRef<HTMLDivElement>(null);
   const node = useGraphStore(s => s.nodes.find(n => n.id === nodeId));
   const actions = [
     { id: 'branch', label: 'Branch', angle: -90 },
-    { id: 'learn', label: 'Learn', angle: -30 },
+    { id: 'learn', label: onPassageDrop ? 'Explore' : 'Learn', angle: -30 },
     { id: 'save', label: 'Save', angle: 30 },
     { id: 'inspect', label: 'Inspect', angle: 90 },
     { id: 'copy', label: 'Copy', angle: 150 },
@@ -957,6 +966,16 @@ function RadialNodeActions({
 
   const runAction = (action: typeof actions[number]['id']) => {
     if (!node) return;
+    if (onPassageDrop && (action === 'learn' || action === 'save')) {
+      onPassageDrop(nodeId, action === 'learn' ? 'learn' : 'remember');
+      onClose();
+      return;
+    }
+    if (onNodeAction && (action === 'branch' || action === 'inspect' || action === 'more')) {
+      onNodeAction(nodeId, action);
+      onClose();
+      return;
+    }
     const ui = useUIStore.getState();
     const graph = useGraphStore.getState();
     if (action === 'branch') {

@@ -12,6 +12,10 @@ interface ContextMenuState {
 }
 
 interface UIState {
+  spatialEnabled: boolean;
+  spatialDepth: 'macro' | 'context' | 'micro';
+  spatialFocus: readonly string[];
+  spatialRange: readonly string[];
   // Canvas transform
   scale: number;
   panX: number;
@@ -93,6 +97,10 @@ interface UIState {
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
+  spatialEnabled: false,
+  spatialDepth: 'macro',
+  spatialFocus: [],
+  spatialRange: [],
   scale: 1,
   panX: 0,
   panY: 0,

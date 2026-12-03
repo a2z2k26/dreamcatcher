@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-const base = process.env.WORKSPACE_BASE_URL || 'http://127.0.0.1:3038';
+const base = process.env.WORKSPACE_BASE_URL || 'http://127.0.0.1:3038/?workspace=1';
 const out = `artifacts/studio/${new Date().toISOString().replaceAll(':','-')}`;
 await mkdir(out,{recursive:true});
 const browser = await chromium.launch({ channel:'chrome' });
